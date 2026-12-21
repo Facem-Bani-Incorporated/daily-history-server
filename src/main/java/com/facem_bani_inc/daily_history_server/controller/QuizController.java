@@ -43,6 +43,27 @@ public class QuizController {
         return ResponseEntity.ok(quizService.submitQuiz(eventId, userDetails.getId(), dto));
     }
 
+    /** Quiz for a story a signed-out reader can already open. */
+    @GetMapping("/guest/event/{eventId}")
+    public ResponseEntity<QuizResponseDTO> getGuestQuiz(
+            @PathVariable Long eventId,
+            @RequestParam(defaultValue = "en") String lang) {
+        quizService.requireGuestVisible(eventId);
+        return ResponseEntity.ok(quizService.getQuizForEvent(eventId, lang));
+    }
+
+    /**
+     * Scores a guest's answers without storing anything. The client keeps the answers
+     * and submits them through the normal route once the reader creates an account.
+     */
+    @PostMapping("/guest/event/{eventId}/submit")
+    public ResponseEntity<QuizResultDTO> scoreGuestQuiz(
+            @PathVariable Long eventId,
+            @RequestBody QuizSubmitDTO dto) {
+        quizService.requireGuestVisible(eventId);
+        return ResponseEntity.ok(quizService.scoreQuiz(eventId, dto));
+    }
+
     @GetMapping("/user/attempts")
     public ResponseEntity<List<UserQuizAttemptDTO>> getUserAttempts(
             @AuthenticationPrincipal UserDetailsImpl userDetails) {
