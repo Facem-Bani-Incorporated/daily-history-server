@@ -19,6 +19,9 @@ import java.io.IOException;
 @Slf4j
 public class AuthTokenFilter extends OncePerRequestFilter {
 
+    /** Carries a renewed token back to the client. Clients that ignore it keep working. */
+    public static final String RENEWED_TOKEN_HEADER = "X-Auth-Token";
+
     @Autowired
     private JwtUtils jwtUtils;
 
@@ -42,6 +45,10 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+
+                if (jwtUtils.shouldRenew(jwt)) {
+                    response.setHeader(RENEWED_TOKEN_HEADER, jwtUtils.generateJwtToken(authentication));
+                }
             }
         } catch (Exception e) {
             log.warn("Cannot set user authentication: {}", e.getMessage());

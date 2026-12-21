@@ -19,6 +19,8 @@ public class JwtUtils {
 
     private static final Logger logger = LoggerFactory.getLogger(JwtUtils.class);
 
+    static final long RENEW_AFTER_MS = 24L * 60 * 60 * 1000;
+
     @Value("${server.jwtSecret}")
     private String jwtSecret;
 
@@ -47,6 +49,16 @@ public class JwtUtils {
 
     public String getUserNameFromJwtToken(String token) {
         return jwtParser.parseClaimsJws(token).getBody().getSubject();
+    }
+
+    /**
+     * Whether a (already validated) token is old enough to be swapped for a fresh one.
+     * Sessions slide: any visit at least a day after the token was issued earns a new
+     * one, so only a user who stays away for the whole lifetime has to sign in again.
+     */
+    public boolean shouldRenew(String token) {
+        Date issuedAt = jwtParser.parseClaimsJws(token).getBody().getIssuedAt();
+        return issuedAt != null && System.currentTimeMillis() - issuedAt.getTime() >= RENEW_AFTER_MS;
     }
 
     public boolean validateJwtToken(String authToken) {

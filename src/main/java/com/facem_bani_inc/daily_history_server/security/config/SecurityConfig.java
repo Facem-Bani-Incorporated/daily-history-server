@@ -71,6 +71,7 @@ public class SecurityConfig {
         configuration.setAllowedOriginPatterns(List.of("*"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept"));
+        configuration.setExposedHeaders(List.of(AuthTokenFilter.RENEWED_TOKEN_HEADER));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -87,7 +88,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/v1/auth/**", "/api/v1/test/**", "/api/v1/webhooks/**",
-                                "/api/v1/daily-content/guest", "/api/v1/daily-content/guest/**").permitAll()
+                                "/api/v1/daily-content/guest", "/api/v1/daily-content/guest/**",
+                                "/api/v1/quizzes/guest/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/daily-content").hasRole("PIPELINE")
                         .anyRequest().authenticated()
                 )

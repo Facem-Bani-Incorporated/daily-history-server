@@ -64,6 +64,7 @@ multilingual `Translation`s (fixed columns `en/ro/es/de/fr`, all non-null) for t
 narrative, an optional `Quiz`, and a gallery. Content is served in tiers:
 - `/api/v1/daily-content/guest` — public, top 2 free events for today.
 - `/api/v1/daily-content/by-date` — authenticated, free events.
+- `/api/v1/quizzes/guest/event/{id}` (+ `/submit`) — public quiz for stories a guest can already read; scores without storing.
 - `/api/v1/daily-content/pro/by-date` — authenticated **and** `isPro` (else 403).
 
 ### Content ingestion pipeline (HMAC auth)
@@ -80,6 +81,10 @@ open). Two custom filters run before `UsernamePasswordAuthenticationFilter`:
 `PipelineHmacAuthFilter` (above) and `AuthTokenFilter` (parses `Authorization: Bearer`,
 validates via `JwtUtils`, loads `UserDetailsImpl`). Public paths: `/api/v1/auth/**`,
 `/api/v1/webhooks/**`, `/api/v1/daily-content/guest`, `/api/v1/test/**`.
+
+Sessions slide: any authenticated request with a token older than 24h answers with a fresh
+one in the `X-Auth-Token` header, which the app stores. There is no refresh endpoint, and an
+expired token is never renewed.
 
 Auth providers (`EAuthProvider`): `LOCAL` (username+bcrypt password), `GOOGLE` and `APPLE`
 (verify an OS-provided id token in `GoogleAuthService`/`AppleAuthService`, auto-provision

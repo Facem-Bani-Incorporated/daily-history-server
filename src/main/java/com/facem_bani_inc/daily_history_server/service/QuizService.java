@@ -16,11 +16,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -89,33 +92,11 @@ public class QuizService {
             throw new ResponseStatusException(CONFLICT, "Quiz already completed for this event");
         }
 
-        Quiz quiz = findQuizWithFallback(eventId, dto.language());
-
-        Map<String, QuizQuestion> questionByKey = quiz.getQuestions().stream()
-                .collect(Collectors.toMap(QuizQuestion::getQuestionKey, Function.identity()));
-
-        List<QuizAnswerResultDTO> answerResults = new ArrayList<>();
-        int correctCount = 0;
-
-        for (QuizAnswerDTO answer : dto.answers()) {
-            QuizQuestion question = questionByKey.get(answer.questionKey());
-            if (question == null) continue;
-
-            boolean isCorrect = question.getCorrectOptionId().equals(answer.selectedOptionId());
-            if (isCorrect) correctCount++;
-
-            answerResults.add(new QuizAnswerResultDTO(
-                    answer.questionKey(),
-                    answer.selectedOptionId(),
-                    question.getCorrectOptionId(),
-                    isCorrect
-            ));
-        }
-
-        int totalQuestions = questionByKey.size();
-        boolean perfectScore = correctCount == totalQuestions && totalQuestions > 0;
-        int xpEarned = correctCount * XP_QUIZ_PER_CORRECT
-                + (perfectScore ? XP_QUIZ_PERFECT_BONUS : 0);
+        QuizResultDTO scored = score(eventId, dto);
+        List<QuizAnswerResultDTO> answerResults = scored.answerResults();
+        int correctCount = scored.correctAnswers();
+        int totalQuestions = scored.totalQuestions();
+        int xpEarned = scored.xpEarned();
 
         UserQuizAttempt attempt = new UserQuizAttempt();
         attempt.setUserId(userId);
@@ -138,6 +119,58 @@ public class QuizService {
         awardXp(userId, xpEarned);
 
         log.info("Quiz submitted: userId={} eventId={} correct={}/{} xp={}", userId, eventId, correctCount, totalQuestions, xpEarned);
+        return scored;
+    }
+
+    /** Scores answers and touches nothing else — no attempt row, no XP. */
+    @Transactional(readOnly = true)
+    public QuizResultDTO scoreQuiz(Long eventId, QuizSubmitDTO dto) {
+        return score(eventId, dto);
+    }
+
+    /**
+     * Guests may only reach quizzes of stories they can already read: free, and not
+     * scheduled for a later day. Anything else answers 404, so an outsider cannot tell
+     * a PRO or unpublished event from one that does not exist.
+     */
+    @Transactional(readOnly = true)
+    public void requireGuestVisible(Long eventId) {
+        if (!eventRepository.isGuestVisible(eventId, LocalDate.now())) {
+            throw new ResponseStatusException(NOT_FOUND, "Quiz not found for eventId=" + eventId);
+        }
+    }
+
+    private QuizResultDTO score(Long eventId, QuizSubmitDTO dto) {
+        Quiz quiz = findQuizWithFallback(eventId, dto.language());
+
+        Map<String, QuizQuestion> questionByKey = quiz.getQuestions().stream()
+                .collect(Collectors.toMap(QuizQuestion::getQuestionKey, Function.identity()));
+
+        List<QuizAnswerResultDTO> answerResults = new ArrayList<>();
+        int correctCount = 0;
+
+        Set<String> seen = new HashSet<>();
+        List<QuizAnswerDTO> answers = dto.answers() == null ? List.of() : dto.answers();
+        for (QuizAnswerDTO answer : answers) {
+            QuizQuestion question = questionByKey.get(answer.questionKey());
+            if (question == null || !seen.add(answer.questionKey())) continue;
+
+            boolean isCorrect = question.getCorrectOptionId().equals(answer.selectedOptionId());
+            if (isCorrect) correctCount++;
+
+            answerResults.add(new QuizAnswerResultDTO(
+                    answer.questionKey(),
+                    answer.selectedOptionId(),
+                    question.getCorrectOptionId(),
+                    isCorrect
+            ));
+        }
+
+        int totalQuestions = questionByKey.size();
+        boolean perfectScore = correctCount == totalQuestions && totalQuestions > 0;
+        int xpEarned = correctCount * XP_QUIZ_PER_CORRECT
+                + (perfectScore ? XP_QUIZ_PERFECT_BONUS : 0);
+
         return new QuizResultDTO(correctCount, totalQuestions, xpEarned, perfectScore, answerResults);
     }
 
