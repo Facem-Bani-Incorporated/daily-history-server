@@ -69,3 +69,7 @@ revenuecat:
 resend:
   api-key: test-resend-key
   from-email: test@test.com
+
+# Scheduled jobs stay off in tests; the placeholder still has to resolve.
+quiz-attempt-purge-job:
+  cron: "-"
