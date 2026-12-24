@@ -35,7 +35,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -141,6 +143,18 @@ class StatsTests {
             mvc.perform(ask("now", "greșit " + i, "10.0.0.3")).andExpect(status().isUnauthorized());
         }
         mvc.perform(ask("now", PASSWORD, "10.0.0.3")).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void thePageOnTheSiteMayAskFromABrowser() throws Exception {
+        mvc.perform(options("/api/v1/stats/now").header("Origin", "https://daily-history-app.com")
+                        .header("Access-Control-Request-Method", "GET").header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://daily-history-app.com"));
+        // The refusal has to be readable too, or the page could not say that the password is wrong.
+        mvc.perform(ask("now", "altceva", "10.0.0.8").header("Origin", "https://daily-history-app.com"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://daily-history-app.com"));
     }
 
     @Test
