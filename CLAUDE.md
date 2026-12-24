@@ -124,6 +124,8 @@ are PostHog endpoints named `stats_<set>`, kept only there because some carry bu
 this repository is public. A new set must also be added to `StatsService.SETS`. At most two requests at
 a time wait on PostHog, because the app shares the same 25 server threads. RevenueCat's webhook copies
 every real order to PostHog as `store_order` (`OrderEvents`), which is what makes orders appear at once.
+`RailwayCosts` adds what the servers cost each month (needs `STATS_RAILWAY_TOKEN`, an account token) and
+keeps it in PostHog as `server_cost`, because Railway forgets after about three months.
 
 ### External services
 Cloudinary (avatar/image hosting, `AvatarService`), Resend (transactional/support email,
