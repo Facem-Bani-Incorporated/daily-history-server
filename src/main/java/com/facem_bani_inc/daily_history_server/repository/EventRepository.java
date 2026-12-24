@@ -34,7 +34,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
            """)
     List<Card> findCards(Collection<Long> ids);
 
-    /** What a story is about and where it stood in its day: 0 for the one that opened it. */
+    /** What a story is about and where it stood among its day's free ones: 0 for the one that opened it, -1 for PRO. */
     interface Topic {
         Long getId();
 
@@ -47,8 +47,10 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Query("""
            SELECT e.id AS id, e.category AS category, e.titleTranslations.ro AS title,
-                  (SELECT COUNT(o.id) FROM Event o
-                   WHERE o.dailyContent = e.dailyContent AND o.impactScore > e.impactScore) AS place
+                  CASE WHEN e.pro = true THEN -1L ELSE
+                      (SELECT COUNT(o.id) FROM Event o
+                       WHERE o.dailyContent = e.dailyContent AND o.pro = false AND o.impactScore > e.impactScore)
+                  END AS place
            FROM Event e WHERE e.id IN :ids
            """)
     List<Topic> findTopics(Collection<Long> ids);

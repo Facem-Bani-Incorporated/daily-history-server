@@ -213,12 +213,14 @@ class StatsTests {
     @Test
     void topicsKnowTheirCategoryAndPlaceInTheDay() throws Exception {
         LocalDate day = LocalDate.of(2033, 1, 5);
-        content.upsertDailyContent(new DailyContentDTO(day, List.of(story("Al doilea", ECategory.SPORT, 40.0),
-                story("Primul", ECategory.WAR_CONFLICT, 90.0))));
+        // The PRO story has the most impact, but people without PRO never meet it: it takes nobody's place.
+        content.upsertDailyContent(new DailyContentDTO(day, List.of(story("Al doilea", ECategory.SPORT, 40.0, false),
+                story("Pentru PRO", ECategory.EXPLORATION, 99.0, true), story("Primul", ECategory.WAR_CONFLICT, 90.0, false))));
         List<EventDTO> stories = content.getDailyContentByDate(day).events();
         String second = String.valueOf(stories.stream().filter(e -> e.titleTranslations().ro().equals("Al doilea")).findFirst().orElseThrow().id());
         String first = String.valueOf(stories.stream().filter(e -> e.titleTranslations().ro().equals("Primul")).findFirst().orElseThrow().id());
-        ANSWERS.put("stats_topics", "{\"columns\":[\"id\",\"readers\"],\"results\":[[\"" + first + "\",9],[\"" + second + "\",2],[\"2020-01-01_x\",1]]}");
+        String pro = String.valueOf(stories.stream().filter(EventDTO::isPro).findFirst().orElseThrow().id());
+        ANSWERS.put("stats_topics", "{\"columns\":[\"id\",\"readers\"],\"results\":[[\"" + first + "\",9],[\"" + second + "\",2],[\"2020-01-01_x\",1],[\"" + pro + "\",3]]}");
         mvc.perform(ask("topics", PASSWORD, "10.0.0.9"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.columns[2]").value("category"))
@@ -226,13 +228,15 @@ class StatsTests {
                 .andExpect(jsonPath("$.results[0][3]").value(0))
                 .andExpect(jsonPath("$.results[1][2]").value("sport"))
                 .andExpect(jsonPath("$.results[1][3]").value(1))
-                .andExpect(jsonPath("$.results[2][3]").value(-1));
+                .andExpect(jsonPath("$.results[2][3]").value(-1))
+                .andExpect(jsonPath("$.results[3][2]").value("exploration"))
+                .andExpect(jsonPath("$.results[3][3]").value(-1));
     }
 
-    private static EventDTO story(String title, ECategory category, double impact) {
+    private static EventDTO story(String title, ECategory category, double impact, boolean pro) {
         TranslationDTO t = new TranslationDTO(title, title, title, title, title);
         return new EventDTO(null, category, t, t, null, null, LocalDate.of(1900, 1, 5), impact, "https://example.com", 1,
-                false, "x", List.of(), null, null, null, null);
+                pro, "x", List.of(), null, null, null, null);
     }
 
     @Test
