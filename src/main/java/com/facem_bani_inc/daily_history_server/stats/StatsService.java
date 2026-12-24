@@ -36,8 +36,8 @@ public class StatsService {
 
     /** Every set the page may ask for, with how old its answer may be. */
     private static final Map<String, Duration> SETS = Map.ofEntries(
-            Map.entry("now", Duration.ofSeconds(50)),
-            Map.entry("feed", Duration.ofSeconds(50)),
+            Map.entry("now", Duration.ofSeconds(15)),
+            Map.entry("people", Duration.ofSeconds(15)),
             Map.entry("orders", Duration.ofSeconds(50)),
             Map.entry("daily", Duration.ofMinutes(5)),
             Map.entry("new", Duration.ofMinutes(5)),
@@ -46,7 +46,7 @@ public class StatsService {
             Map.entry("countries", Duration.ofMinutes(30)),
             Map.entry("stories", Duration.ofMinutes(30)),
             Map.entry("hours", Duration.ofMinutes(30)),
-            Map.entry("versions", Duration.ofMinutes(30)),
+            Map.entry("mix", Duration.ofMinutes(30)),
             Map.entry("paywall", Duration.ofMinutes(30)),
             Map.entry("stores", Duration.ofMinutes(30))
     );
@@ -125,7 +125,9 @@ public class StatsService {
         ArrayNode columns = (ArrayNode) answer.get("columns");
         ArrayNode rows = (ArrayNode) answer.get("results");
         if (set.equals("stories")) {
-            addTitles(columns, rows);
+            addCards(columns, rows);
+        } else if (set.equals("people")) {
+            nameStories(columns, rows);
         }
         ObjectNode out = mapper.createObjectNode();
         out.put("at", now.toString());
@@ -134,24 +136,50 @@ public class StatsService {
         return mapper.writeValueAsString(out);
     }
 
-    /** PostHog knows a story only by its id; its title is in our own database. */
-    private void addTitles(ArrayNode columns, ArrayNode rows) {
-        List<Long> ids = new ArrayList<>();
+    /** PostHog knows a story only by its id; its title and picture are in our own database. */
+    private void addCards(ArrayNode columns, ArrayNode rows) {
+        List<String> ids = new ArrayList<>();
+        rows.forEach(row -> ids.add(row.path(0).asText()));
+        Map<String, EventRepository.Card> cards = cards(ids);
+        columns.add("title").add("image");
         for (JsonNode row : rows) {
-            String id = row.path(0).asText();
-            if (id.matches("\\d{1,18}")) {
-                ids.add(Long.parseLong(id));
+            EventRepository.Card card = cards.get(row.path(0).asText());
+            ((ArrayNode) row).add(card == null ? "" : card.getTitle())
+                    .add(card == null || card.getImage() == null ? "" : card.getImage());
+        }
+    }
+
+    /** Each step of a visit is {@code [time, event, detail]}; a story's detail becomes its title. */
+    private void nameStories(ArrayNode columns, ArrayNode rows) {
+        int at = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            if (columns.get(i).asText().equals("steps")) {
+                at = i;
             }
         }
-        Map<String, String> titles = new HashMap<>();
-        if (!ids.isEmpty()) {
-            for (EventRepository.Title title : events.findTitles(ids)) {
-                titles.put(String.valueOf(title.getId()), title.getTitle());
+        List<ArrayNode> steps = new ArrayList<>();
+        for (JsonNode row : rows) {
+            for (JsonNode step : row.path(at)) {
+                if (step instanceof ArrayNode one && one.path(1).asText().startsWith("story_")) {
+                    steps.add(one);
+                }
             }
         }
-        columns.add("title");
-        for (JsonNode row : rows) {
-            ((ArrayNode) row).add(titles.getOrDefault(row.path(0).asText(), ""));
+        Map<String, EventRepository.Card> cards = cards(steps.stream().map(step -> step.path(2).asText()).toList());
+        for (ArrayNode step : steps) {
+            EventRepository.Card card = cards.get(step.path(2).asText());
+            if (card != null) {
+                step.set(2, mapper.getNodeFactory().textNode(card.getTitle()));
+            }
         }
+    }
+
+    private Map<String, EventRepository.Card> cards(List<String> ids) {
+        List<Long> known = ids.stream().filter(id -> id.matches("\\d{1,18}")).distinct().map(Long::parseLong).toList();
+        Map<String, EventRepository.Card> cards = new HashMap<>();
+        if (!known.isEmpty()) {
+            events.findCards(known).forEach(card -> cards.putIfAbsent(String.valueOf(card.getId()), card));
+        }
+        return cards;
     }
 }

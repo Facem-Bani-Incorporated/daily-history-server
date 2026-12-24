@@ -18,12 +18,18 @@ public interface EventRepository extends JpaRepository<Event, Long> {
            """)
     boolean isGuestVisible(Long eventId, LocalDate today);
 
-    interface Title {
+    /** One row per picture of a story, or a single row when it has none. */
+    interface Card {
         Long getId();
 
         String getTitle();
+
+        String getImage();
     }
 
-    @Query("SELECT e.id AS id, e.titleTranslations.ro AS title FROM Event e WHERE e.id IN :ids")
-    List<Title> findTitles(Collection<Long> ids);
+    @Query("""
+           SELECT e.id AS id, e.titleTranslations.ro AS title, picture AS image
+           FROM Event e LEFT JOIN e.gallery picture WHERE e.id IN :ids
+           """)
+    List<Card> findCards(Collection<Long> ids);
 }

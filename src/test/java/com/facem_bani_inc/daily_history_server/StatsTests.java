@@ -169,12 +169,12 @@ class StatsTests {
     }
 
     @Test
-    void storiesComeWithTheirRomanianTitle() throws Exception {
+    void storiesComeWithTheirRomanianTitleAndPicture() throws Exception {
         LocalDate day = LocalDate.of(2032, 12, 24);
         TranslationDTO title = new TranslationDTO("Silent Night", "Noaptea Sfântă", "Noche de Paz", "Stille Nacht", "Douce Nuit");
         content.upsertDailyContent(new DailyContentDTO(day, List.of(new EventDTO(null, ECategory.POLITICS_STATE, title, title,
                 null, null, LocalDate.of(1818, 12, 24), 71.0, "https://en.wikipedia.org/wiki/Silent_Night", 1, false, "x",
-                List.of("a.jpg"), null, null, null, null))));
+                List.of("a.jpg", "b.jpg"), null, null, null, null))));
         long id = content.getDailyContentByDate(day).events().get(0).id();
         ANSWERS.put("stats_stories", "{\"columns\":[\"id\",\"readers\"],\"results\":[[\"" + id + "\",9],[\"x\",1]]}");
 
@@ -182,7 +182,16 @@ class StatsTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.columns[2]").value("title"))
                 .andExpect(jsonPath("$.results[0][2]").value("Noaptea Sfântă"))
+                .andExpect(jsonPath("$.results[0][3]").value(org.hamcrest.Matchers.endsWith(".jpg")))
                 .andExpect(jsonPath("$.results[1][2]").value(""));
+
+        ANSWERS.put("stats_people", "{\"columns\":[\"pl\",\"steps\"],\"results\":[[\"ios\",[[1,\"story_opened\",\"" + id
+                + "\"],[2,\"tab_viewed\",\"" + id + "\"],[3,\"story_opened\",\"\"]]],[\"site\",[]]]}");
+        mvc.perform(ask("people", PASSWORD, "10.0.0.6"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0][1][0][2]").value("Noaptea Sfântă"))
+                .andExpect(jsonPath("$.results[0][1][1][2]").value(String.valueOf(id)))
+                .andExpect(jsonPath("$.results[0][1][2][2]").value(""));
     }
 
     @Test
