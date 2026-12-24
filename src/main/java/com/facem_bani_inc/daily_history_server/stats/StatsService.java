@@ -38,7 +38,7 @@ public class StatsService {
     private static final Map<String, Duration> SETS = Map.ofEntries(
             Map.entry("now", Duration.ofSeconds(15)),
             Map.entry("people", Duration.ofSeconds(15)),
-            Map.entry("orders", Duration.ofSeconds(50)),
+            Map.entry("orders", Duration.ofSeconds(15)),
             Map.entry("daily", Duration.ofMinutes(5)),
             Map.entry("new", Duration.ofMinutes(5)),
             Map.entry("site", Duration.ofMinutes(5)),
