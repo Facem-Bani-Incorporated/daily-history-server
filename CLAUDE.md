@@ -67,6 +67,10 @@ narrative, an optional `Quiz`, and a gallery. Content is served in tiers:
 - `/api/v1/quizzes/guest/event/{id}` (+ `/submit`) — public quiz for stories a guest can already read; scores without storing.
 - `/api/v1/daily-content/pro/by-date` — authenticated **and** `isPro` (else 403).
 
+**Sensitive topics** (`utils/SensitiveTopics`): the check runs as events are served, so it covers the
+whole archive. Hate groups never open a day (impact score goes out as 0, last in the list) and are
+never a what-if game; atrocities can open a day but are never a game.
+
 ### Content ingestion pipeline (HMAC auth)
 `POST /api/v1/daily-content` upserts a day's content and is **not** JWT-protected. It is
 guarded by `PipelineHmacAuthFilter`, which grants `ROLE_PIPELINE` when the request carries:
