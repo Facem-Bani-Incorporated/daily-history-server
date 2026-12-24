@@ -81,6 +81,10 @@ stats:
   capture-url: ${STATS_CAPTURE_URL:https://us.i.posthog.com}
   # Public and write-only, the same token the site and the app ship.
   project-token: ${STATS_PROJECT_TOKEN:phc_pSMS9UwJ6WknXf3iMRQ9P83mrELnUNqJeyHXwHGPqHMG}
+  # What the servers cost. Railway sets the project itself; without the token that part is left out.
+  railway-token: ${STATS_RAILWAY_TOKEN:}
+  railway-project: ${RAILWAY_PROJECT_ID:}
+  railway-url: ${STATS_RAILWAY_URL:https://backboard.railway.com/graphql/v2}
 
 quiz-attempt-purge-job:
   cron: 0 0 3 * * *

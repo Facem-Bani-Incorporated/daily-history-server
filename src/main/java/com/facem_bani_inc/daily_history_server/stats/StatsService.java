@@ -48,7 +48,10 @@ public class StatsService {
             Map.entry("hours", Duration.ofMinutes(30)),
             Map.entry("mix", Duration.ofMinutes(30)),
             Map.entry("paywall", Duration.ofMinutes(30)),
-            Map.entry("stores", Duration.ofMinutes(30))
+            Map.entry("stores", Duration.ofMinutes(30)),
+            Map.entry("insights", Duration.ofMinutes(30)),
+            Map.entry("topics", Duration.ofMinutes(30)),
+            Map.entry("costs", Duration.ofMinutes(10))
     );
 
     /**
@@ -62,15 +65,17 @@ public class StatsService {
 
     private final StatsProperties properties;
     private final EventRepository events;
+    private final RailwayCosts railway;
     private final ObjectMapper mapper;
     private final RestClient posthog;
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
     private final Semaphore slots = new Semaphore(QUERIES_AT_ONCE);
 
-    public StatsService(StatsProperties properties, EventRepository events, ObjectMapper mapper,
-                        RestClient.Builder builder) {
+    public StatsService(StatsProperties properties, EventRepository events, RailwayCosts railway,
+                        ObjectMapper mapper, RestClient.Builder builder) {
         this.properties = properties;
         this.events = events;
+        this.railway = railway;
         this.mapper = mapper;
         JdkClientHttpRequestFactory http = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
@@ -124,10 +129,13 @@ public class StatsService {
         // PostHog also sends back the SQL and other details the page has no use for.
         ArrayNode columns = (ArrayNode) answer.get("columns");
         ArrayNode rows = (ArrayNode) answer.get("results");
-        if (set.equals("stories")) {
-            addCards(columns, rows);
-        } else if (set.equals("people")) {
-            nameStories(columns, rows);
+        switch (set) {
+            case "stories" -> addCards(columns, rows);
+            case "people" -> nameStories(columns, rows);
+            case "topics" -> addTopics(columns, rows);
+            case "costs" -> railway.months(now).forEach((month, usd) ->
+                    rows.addArray().add(month).add("railway").add(usd).add("live"));
+            default -> { }
         }
         ObjectNode out = mapper.createObjectNode();
         out.put("at", now.toString());
@@ -146,6 +154,23 @@ public class StatsService {
             EventRepository.Card card = cards.get(row.path(0).asText());
             ((ArrayNode) row).add(card == null ? "" : card.getTitle())
                     .add(card == null || card.getImage() == null ? "" : card.getImage());
+        }
+    }
+
+    private void addTopics(ArrayNode columns, ArrayNode rows) {
+        List<String> ids = new ArrayList<>();
+        rows.forEach(row -> ids.add(row.path(0).asText()));
+        Map<String, EventRepository.Topic> topics = new HashMap<>();
+        List<Long> known = numbers(ids);
+        if (!known.isEmpty()) {
+            events.findTopics(known).forEach(topic -> topics.put(String.valueOf(topic.getId()), topic));
+        }
+        columns.add("category").add("place").add("title");
+        for (JsonNode row : rows) {
+            EventRepository.Topic topic = topics.get(row.path(0).asText());
+            ((ArrayNode) row).add(topic == null ? "" : topic.getCategory().name().toLowerCase())
+                    .add(topic == null ? -1 : topic.getPlace())
+                    .add(topic == null ? "" : topic.getTitle());
         }
     }
 
@@ -175,11 +200,15 @@ public class StatsService {
     }
 
     private Map<String, EventRepository.Card> cards(List<String> ids) {
-        List<Long> known = ids.stream().filter(id -> id.matches("\\d{1,18}")).distinct().map(Long::parseLong).toList();
+        List<Long> known = numbers(ids);
         Map<String, EventRepository.Card> cards = new HashMap<>();
         if (!known.isEmpty()) {
             events.findCards(known).forEach(card -> cards.putIfAbsent(String.valueOf(card.getId()), card));
         }
         return cards;
+    }
+
+    private static List<Long> numbers(List<String> ids) {
+        return ids.stream().filter(id -> id.matches("\\d{1,18}")).distinct().map(Long::parseLong).toList();
     }
 }

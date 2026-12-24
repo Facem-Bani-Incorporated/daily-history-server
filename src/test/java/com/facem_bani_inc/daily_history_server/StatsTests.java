@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +51,7 @@ class StatsTests {
     private static final Map<String, String> ANSWERS = new ConcurrentHashMap<>();
     private static final Queue<String> KEYS = new ConcurrentLinkedQueue<>();
     private static final Queue<String> CAPTURED = new ConcurrentLinkedQueue<>();
+    private static final Queue<String> RAILWAY = new ConcurrentLinkedQueue<>();
     private static final HttpServer POSTHOG = start();
 
     @Autowired MockMvc mvc;
@@ -68,6 +70,11 @@ class StatsTests {
             server.createContext("/i/v0/e/", exchange -> {
                 CAPTURED.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 reply(exchange, 200, "{\"status\":1}");
+            });
+            server.createContext("/railway", exchange -> {
+                RAILWAY.add(exchange.getRequestHeaders().getFirst("Authorization") + " "
+                        + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                reply(exchange, 200, ANSWERS.getOrDefault("railway", "{}"));
             });
             server.start();
             return server;
@@ -93,6 +100,9 @@ class StatsTests {
         registry.add("stats.posthog-url", () -> base + "/project");
         registry.add("stats.capture-url", () -> base);
         registry.add("stats.project-token", () -> "phc_test");
+        registry.add("stats.railway-token", () -> "rw_test");
+        registry.add("stats.railway-project", () -> "project-1");
+        registry.add("stats.railway-url", () -> base + "/railway");
     }
 
     @AfterAll
@@ -104,6 +114,7 @@ class StatsTests {
     void clean() {
         CAPTURED.clear();
         KEYS.clear();
+        RAILWAY.clear();
     }
 
     private static MockHttpServletRequestBuilder ask(String set, String password, String address) {
@@ -195,11 +206,52 @@ class StatsTests {
     }
 
     @Test
+    void topicsKnowTheirCategoryAndPlaceInTheDay() throws Exception {
+        LocalDate day = LocalDate.of(2033, 1, 5);
+        content.upsertDailyContent(new DailyContentDTO(day, List.of(story("Al doilea", ECategory.SPORT, 40.0),
+                story("Primul", ECategory.WAR_CONFLICT, 90.0))));
+        List<EventDTO> stories = content.getDailyContentByDate(day).events();
+        String second = String.valueOf(stories.stream().filter(e -> e.titleTranslations().ro().equals("Al doilea")).findFirst().orElseThrow().id());
+        String first = String.valueOf(stories.stream().filter(e -> e.titleTranslations().ro().equals("Primul")).findFirst().orElseThrow().id());
+        ANSWERS.put("stats_topics", "{\"columns\":[\"id\",\"readers\"],\"results\":[[\"" + first + "\",9],[\"" + second + "\",2],[\"2020-01-01_x\",1]]}");
+        mvc.perform(ask("topics", PASSWORD, "10.0.0.9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.columns[2]").value("category"))
+                .andExpect(jsonPath("$.results[0][2]").value("war_conflict"))
+                .andExpect(jsonPath("$.results[0][3]").value(0))
+                .andExpect(jsonPath("$.results[1][2]").value("sport"))
+                .andExpect(jsonPath("$.results[1][3]").value(1))
+                .andExpect(jsonPath("$.results[2][3]").value(-1));
+    }
+
+    private static EventDTO story(String title, ECategory category, double impact) {
+        TranslationDTO t = new TranslationDTO(title, title, title, title, title);
+        return new EventDTO(null, category, t, t, null, null, LocalDate.of(1900, 1, 5), impact, "https://example.com", 1,
+                false, "x", List.of(), null, null, null, null);
+    }
+
+    @Test
+    void costsAddWhatRailwayChargesEachMonth() throws Exception {
+        ANSWERS.put("stats_costs", "{\"columns\":[\"month\",\"kind\",\"usd\",\"how\"],\"results\":[[\"2026-11\",\"groq\",6.03,\"console\"]]}");
+        ANSWERS.put("railway", """
+                {"data":{"m2026_10":[],"m2026_11":[{"measurement":"MEMORY_USAGE_GB","value":21600},
+                 {"measurement":"CPU_USAGE","value":2160},{"measurement":"NETWORK_TX_GB","value":10}]}}""");
+        mvc.perform(ask("costs", PASSWORD, "10.0.0.10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results.length()").value(2))
+                .andExpect(jsonPath("$.results[1][0]").value("2026-11"))
+                .andExpect(jsonPath("$.results[1][1]").value("railway"))
+                .andExpect(jsonPath("$.results[1][2]").value(6.5))
+                .andExpect(jsonPath("$.results[1][3]").value("live"));
+        assertThat(RAILWAY.peek()).startsWith("Bearer rw_test").contains("project-1").contains("m2026_06: usage(");
+    }
+
+    @Test
     void aRealOrderIsCopiedTheMomentItHappens() throws Exception {
         webhook("""
                 {"event":{"type":"NON_RENEWING_PURCHASE","id":"11111111-2222-3333-4444-555555555555","app_user_id":"1000001",
                  "environment":"PRODUCTION","store":"APP_STORE","product_id":"daily_history_lifetime","country_code":"FR",
-                 "price":12.5,"event_timestamp_ms":1893456000000}}""");
+                 "price":12.5,"tax_percentage":0.2,"commission_percentage":0.12,"event_timestamp_ms":1893456000000}}""");
         assertThat(CAPTURED).hasSize(1);
         JsonNode sent = mapper.readTree(CAPTURED.peek());
         assertThat(sent.path("event").asText()).isEqualTo("store_order");
@@ -212,6 +264,8 @@ class StatsTests {
         assertThat(details.path("product").asText()).isEqualTo("Lifetime");
         assertThat(details.path("country").asText()).isEqualTo("FR");
         assertThat(details.path("usd").asDouble()).isEqualTo(12.5);
+        assertThat(details.path("tax").asDouble()).isCloseTo(2.5, within(0.001));
+        assertThat(details.path("fee").asDouble()).isCloseTo(1.5, within(0.001));
     }
 
     @Test
@@ -226,6 +280,7 @@ class StatsTests {
         JsonNode details = mapper.readTree(CAPTURED.peek()).path("properties");
         assertThat(details.path("kind").asText()).isEqualTo("refund");
         assertThat(details.path("usd").asDouble()).isEqualTo(-3.49);
+        assertThat(details.path("fee").asDouble()).isCloseTo(-0.5235, within(0.0001));
     }
 
     private void webhook(String body) throws Exception {
