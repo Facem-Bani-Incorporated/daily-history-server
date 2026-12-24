@@ -72,5 +72,15 @@ revenuecat:
   secret-key: ${REVENUECAT_SECRET_KEY}
   webhook-auth-header: ${REVENUECAT_WEBHOOK_AUTH_HEADER}
 
+# The owners' private statistics page. Off until both STATS_PASSWORD (10+ characters) and
+# STATS_POSTHOG_KEY (scope endpoint:read only) are set.
+stats:
+  password: ${STATS_PASSWORD:}
+  posthog-key: ${STATS_POSTHOG_KEY:}
+  posthog-url: ${STATS_POSTHOG_URL:https://us.posthog.com/api/projects/522153}
+  capture-url: ${STATS_CAPTURE_URL:https://us.i.posthog.com}
+  # Public and write-only, the same token the site and the app ship.
+  project-token: ${STATS_PROJECT_TOKEN:phc_pSMS9UwJ6WknXf3iMRQ9P83mrELnUNqJeyHXwHGPqHMG}
+
 quiz-attempt-purge-job:
   cron: 0 0 3 * * *

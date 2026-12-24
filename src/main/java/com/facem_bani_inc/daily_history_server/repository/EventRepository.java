@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
@@ -15,4 +17,19 @@ public interface EventRepository extends JpaRepository<Event, Long> {
            WHERE e.id = :eventId AND e.pro = false AND e.dailyContent.dateProcessed <= :today
            """)
     boolean isGuestVisible(Long eventId, LocalDate today);
+
+    /** One row per picture of a story, or a single row when it has none. */
+    interface Card {
+        Long getId();
+
+        String getTitle();
+
+        String getImage();
+    }
+
+    @Query("""
+           SELECT e.id AS id, e.titleTranslations.ro AS title, picture AS image
+           FROM Event e LEFT JOIN e.gallery picture WHERE e.id IN :ids
+           """)
+    List<Card> findCards(Collection<Long> ids);
 }
