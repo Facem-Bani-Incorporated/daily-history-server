@@ -48,7 +48,7 @@ public class RevenueCatWebhookController {
                 applyProStatus(payload.event().transferredTo(), true, type);
             } else if (PRO_EVENTS.contains(type)) {
                 updateOne(payload.event().appUserId(), true, type);
-            } else if (FREE_EVENTS.contains(type)) {
+            } else if (FREE_EVENTS.contains(type) && !keepsPaidTime(payload.event())) {
                 updateOne(payload.event().appUserId(), false, type);
             }
         } catch (Exception e) {
@@ -56,6 +56,18 @@ public class RevenueCatWebhookController {
         }
         orderEvents.send(payload.event());
         return ResponseEntity.ok().build();
+    }
+
+    /**
+     * Turning off renewal arrives as a CANCELLATION too, but the time already paid for stays: EXPIRATION
+     * ends it. A refund (reason CUSTOMER_SUPPORT) ends it at once, and so does any CANCELLATION of a
+     * purchase with no end date, such as lifetime, because no EXPIRATION would ever follow.
+     */
+    private static boolean keepsPaidTime(RevenueCatWebhookPayload.RevenueCatEvent event) {
+        return "CANCELLATION".equals(event.type())
+                && event.expirationAtMs() != null
+                && event.cancelReason() != null
+                && !"CUSTOMER_SUPPORT".equals(event.cancelReason());
     }
 
     private void applyProStatus(List<String> appUserIds, boolean isPro, String type) {

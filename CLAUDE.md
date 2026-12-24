@@ -97,7 +97,8 @@ the user). All three paths return the same `JwtResponse`.
 ### Pro subscriptions (RevenueCat)
 `POST /api/v1/webhooks/revenuecat` is authenticated by a static `Authorization` header
 match (`REVENUECAT_WEBHOOK_AUTH_HEADER`). Event type maps to setting `User.isPro`
-(INITIAL_PURCHASE/RENEWAL/… → true; CANCELLATION/EXPIRATION/REFUND/… → false; TRANSFER moves
+(INITIAL_PURCHASE/RENEWAL/… → true; EXPIRATION, or a CANCELLATION that is a refund → false; turning off
+renewal is also a CANCELLATION and keeps the paid time; TRANSFER moves
 it between users). **RevenueCat `app_user_id` must be the numeric DB user id** — non-numeric
 ids are skipped. The webhook always returns 200 and swallows processing errors (so RevenueCat
 does not retry).

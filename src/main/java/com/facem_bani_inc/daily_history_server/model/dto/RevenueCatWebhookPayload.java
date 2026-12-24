@@ -22,6 +22,7 @@ public record RevenueCatWebhookPayload(
             @JsonProperty("country_code") String countryCode,
             @JsonProperty("cancel_reason") String cancelReason,
             @JsonProperty("price") Double price,
-            @JsonProperty("event_timestamp_ms") Long eventTimestampMs
+            @JsonProperty("event_timestamp_ms") Long eventTimestampMs,
+            @JsonProperty("expiration_at_ms") Long expirationAtMs
     ) {}
 }
