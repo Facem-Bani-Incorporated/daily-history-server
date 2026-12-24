@@ -52,6 +52,7 @@ class StatsTests {
     private static final Queue<String> KEYS = new ConcurrentLinkedQueue<>();
     private static final Queue<String> CAPTURED = new ConcurrentLinkedQueue<>();
     private static final Queue<String> RAILWAY = new ConcurrentLinkedQueue<>();
+    private static final Queue<String> KEPT = new ConcurrentLinkedQueue<>();
     private static final HttpServer POSTHOG = start();
 
     @Autowired MockMvc mvc;
@@ -69,6 +70,10 @@ class StatsTests {
             });
             server.createContext("/i/v0/e/", exchange -> {
                 CAPTURED.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                reply(exchange, 200, "{\"status\":1}");
+            });
+            server.createContext("/batch/", exchange -> {
+                KEPT.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 reply(exchange, 200, "{\"status\":1}");
             });
             server.createContext("/railway", exchange -> {
@@ -244,6 +249,14 @@ class StatsTests {
                 .andExpect(jsonPath("$.results[1][2]").value(6.5))
                 .andExpect(jsonPath("$.results[1][3]").value("live"));
         assertThat(RAILWAY.peek()).startsWith("Bearer rw_test").contains("project-1").contains("m2026_06: usage(");
+
+        // Railway forgets old months, so what it said is kept once a day.
+        assertThat(KEPT).hasSize(1);
+        JsonNode kept = mapper.readTree(KEPT.peek()).path("batch");
+        assertThat(kept).hasSize(1);
+        assertThat(kept.path(0).path("event").asText()).isEqualTo("server_cost");
+        assertThat(kept.path(0).path("properties").path("month").asText()).isEqualTo("2026-11");
+        assertThat(kept.path(0).path("properties").path("usd").asDouble()).isEqualTo(6.5);
     }
 
     @Test

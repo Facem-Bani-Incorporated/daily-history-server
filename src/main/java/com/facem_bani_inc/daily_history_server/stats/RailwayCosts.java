@@ -12,9 +12,11 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,6 +42,7 @@ class RailwayCosts {
     private final StatsProperties properties;
     private final ObjectMapper mapper;
     private final RestClient client;
+    private volatile LocalDate kept;
 
     RailwayCosts(StatsProperties properties, ObjectMapper mapper, RestClient.Builder builder) {
         this.properties = properties;
@@ -78,11 +81,39 @@ class RailwayCosts {
                     months.put(month.getKey().substring(1).replace('_', '-'), Math.round(usd * 100) / 100.0);
                 }
             });
+            keep(months, now);
             return months;
         } catch (Exception e) {
             log.warn("Railway did not say what the servers cost: {}",
                     e instanceof IOException ? e.getMessage() : e.getClass().getSimpleName());
             return Map.of();
+        }
+    }
+
+    /**
+     * Railway forgets what was used after about three months. Once a day what it said is kept in
+     * PostHog as {@code server_cost}, so the statistics page can still show the older months.
+     */
+    private void keep(Map<String, Double> months, Instant now) {
+        LocalDate day = LocalDate.ofInstant(now, ZONE);
+        if (day.equals(kept) || months.isEmpty() || !properties.captureEnabled()) {
+            return;
+        }
+        kept = day;
+        List<Map<String, Object>> batch = months.entrySet().stream().map(month -> Map.<String, Object>of(
+                "event", "server_cost",
+                "distinct_id", "server",
+                "properties", Map.of("month", month.getKey(), "usd", month.getValue(),
+                        "$process_person_profile", false, "$geoip_disable", true))).toList();
+        try {
+            client.post()
+                    .uri(properties.captureUrl() + "/batch/")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(mapper.writeValueAsString(Map.of("api_key", properties.projectToken(), "batch", batch)))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception e) {
+            log.warn("The server's monthly costs were not kept: {}", e.getClass().getSimpleName());
         }
     }
 
