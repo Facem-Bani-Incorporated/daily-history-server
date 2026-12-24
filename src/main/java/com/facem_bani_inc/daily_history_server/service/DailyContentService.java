@@ -5,6 +5,7 @@ import com.facem_bani_inc.daily_history_server.model.dto.*;
 import com.facem_bani_inc.daily_history_server.model.dto.quiz.QuizOptionInputDTO;
 import com.facem_bani_inc.daily_history_server.model.dto.quiz.QuizQuestionInputDTO;
 import com.facem_bani_inc.daily_history_server.repository.DailyContentRepository;
+import com.facem_bani_inc.daily_history_server.utils.SensitiveTopics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -16,8 +17,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import static com.facem_bani_inc.daily_history_server.utils.Constants.*;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -93,7 +97,7 @@ public class DailyContentService {
         if (events.isEmpty()) {
             throw new ResponseStatusException(NOT_FOUND, "No content available for date: " + date);
         }
-        return events.stream().map(this::toEventDto).toList();
+        return leadersFirst(events, event -> toEventDto(event));
     }
 
     /**
@@ -211,13 +215,21 @@ public class DailyContentService {
     }
 
     private DailyContentDTO dailyContentToDto(DailyContent dailyContent, boolean includeDeepDive) {
-        List<EventDTO> eventDtos = new ArrayList<>();
-        if (dailyContent.getEvents() != null) {
-            for (Event event : dailyContent.getEvents()) {
-                eventDtos.add(toEventDto(event, includeDeepDive));
-            }
-        }
+        List<EventDTO> eventDtos = dailyContent.getEvents() == null ? List.of()
+                : leadersFirst(dailyContent.getEvents(), event -> toEventDto(event, includeDeepDive));
         return new DailyContentDTO(dailyContent.getDateProcessed(), eventDtos);
+    }
+
+    /**
+     * Stored order, with the stories that must never open a day moved to the end. Older
+     * app versions take the first event as the cover; newer ones sort by impact score,
+     * which {@link #toEventDto(Event, boolean)} drops to zero for the same stories.
+     */
+    private static List<EventDTO> leadersFirst(Collection<Event> events, Function<Event, EventDTO> toDto) {
+        return events.stream()
+                .sorted(Comparator.comparing(SensitiveTopics::neverLeads))
+                .map(toDto)
+                .toList();
     }
 
     private TranslationDTO toTranslationDto(Translation translation) {
@@ -256,7 +268,7 @@ public class DailyContentService {
                 toTranslationDtoOrNull(event.getNotificationTitleTranslations()),
                 toTranslationDtoOrNull(event.getNotificationBodyTranslations()),
                 event.getEventDate(),
-                event.getImpactScore(),
+                SensitiveTopics.neverLeads(event) ? Double.valueOf(0) : event.getImpactScore(),
                 event.getSourceUrl(),
                 event.getPageViews30d(),
                 event.isPro(),
@@ -265,7 +277,7 @@ public class DailyContentService {
                 null,
                 includeDeepDive ? event.getDeepDive() : null,
                 event.getDeepDiveTeaser(),
-                event.getParallelUniverse()
+                SensitiveTopics.neverAGame(event) ? null : event.getParallelUniverse()
         );
     }
 }
