@@ -2,6 +2,7 @@ package com.facem_bani_inc.daily_history_server.controller;
 
 import com.facem_bani_inc.daily_history_server.model.dto.RevenueCatWebhookPayload;
 import com.facem_bani_inc.daily_history_server.service.UserService;
+import com.facem_bani_inc.daily_history_server.stats.OrderEvents;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,7 @@ import java.util.Set;
 public class RevenueCatWebhookController {
 
     private final UserService userService;
+    private final OrderEvents orderEvents;
 
     @Value("${revenuecat.webhook-auth-header}")
     private String webhookAuthHeader;
@@ -52,6 +54,7 @@ public class RevenueCatWebhookController {
         } catch (Exception e) {
             log.error("Failed to process RevenueCat webhook (type={}): {}", type, e.getMessage());
         }
+        orderEvents.send(payload.event());
         return ResponseEntity.ok().build();
     }
 

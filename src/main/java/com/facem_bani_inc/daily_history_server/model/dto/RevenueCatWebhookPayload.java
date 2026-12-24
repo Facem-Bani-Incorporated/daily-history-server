@@ -14,6 +14,14 @@ public record RevenueCatWebhookPayload(
             @JsonProperty("type") String type,
             @JsonProperty("app_user_id") String appUserId,
             @JsonProperty("transferred_from") List<String> transferredFrom,
-            @JsonProperty("transferred_to") List<String> transferredTo
+            @JsonProperty("transferred_to") List<String> transferredTo,
+            @JsonProperty("id") String id,
+            @JsonProperty("environment") String environment,
+            @JsonProperty("store") String store,
+            @JsonProperty("product_id") String productId,
+            @JsonProperty("country_code") String countryCode,
+            @JsonProperty("cancel_reason") String cancelReason,
+            @JsonProperty("price") Double price,
+            @JsonProperty("event_timestamp_ms") Long eventTimestampMs
     ) {}
 }

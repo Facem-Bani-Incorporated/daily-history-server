@@ -115,6 +115,15 @@ and the server stores them (with light guards like monthly-XP reset and
 `longestStreak = max(...)`). Quiz submission (`QuizService`) is the exception — scored
 server-side, awarding `XP_QUIZ_PER_CORRECT` per correct answer plus `XP_QUIZ_PERFECT_BONUS`.
 
+### Statistics page (owners only)
+`GET /api/v1/stats/{set}` feeds the owners' private page. It is off until both `STATS_PASSWORD` (10+
+characters) and `STATS_POSTHOG_KEY` (scope `endpoint:read` only) are set. The page sends
+`Authorization: Stats base64(password)`; eight wrong tries lock an address for 15 minutes. The queries
+are PostHog endpoints named `stats_<set>`, kept only there because some carry business numbers and
+this repository is public. A new set must also be added to `StatsService.SETS`. At most two requests at
+a time wait on PostHog, because the app shares the same 25 server threads. RevenueCat's webhook copies
+every real order to PostHog as `store_order` (`OrderEvents`), which is what makes orders appear at once.
+
 ### External services
 Cloudinary (avatar/image hosting, `AvatarService`), Resend (transactional/support email,
 `ResendEmailService`).

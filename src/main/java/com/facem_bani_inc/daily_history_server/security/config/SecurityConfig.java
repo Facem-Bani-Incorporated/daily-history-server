@@ -91,6 +91,8 @@ public class SecurityConfig {
                                 "/api/v1/daily-content/guest", "/api/v1/daily-content/guest/**",
                                 "/api/v1/quizzes/guest/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/daily-content").hasRole("PIPELINE")
+                        // Checks its own password; see StatsController.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stats/*").permitAll()
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
