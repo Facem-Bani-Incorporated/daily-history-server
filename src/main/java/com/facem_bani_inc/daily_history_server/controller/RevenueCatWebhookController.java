@@ -60,10 +60,13 @@ public class RevenueCatWebhookController {
 
     /**
      * Turning off renewal arrives as a CANCELLATION too, but the time already paid for stays: EXPIRATION
-     * ends it. Only a refund, which carries the reason CUSTOMER_SUPPORT, ends it at once.
+     * ends it. A refund (reason CUSTOMER_SUPPORT) ends it at once, and so does any CANCELLATION of a
+     * purchase with no end date, such as lifetime, because no EXPIRATION would ever follow.
      */
     private static boolean keepsPaidTime(RevenueCatWebhookPayload.RevenueCatEvent event) {
-        return "CANCELLATION".equals(event.type()) && event.cancelReason() != null
+        return "CANCELLATION".equals(event.type())
+                && event.expirationAtMs() != null
+                && event.cancelReason() != null
                 && !"CUSTOMER_SUPPORT".equals(event.cancelReason());
     }
 

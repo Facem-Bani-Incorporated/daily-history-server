@@ -46,25 +46,42 @@ class PaidTimeTests {
         id = user.getId();
     }
 
-    private boolean proAfter(String type, String reason) throws Exception {
+    private static final Long NEXT_MONTH = System.currentTimeMillis() + 30L * 24 * 3600 * 1000;
+
+    /** Sends one event and tells whether the person has PRO on the server afterwards. */
+    private boolean proAfter(String type, String reason, Long expires) throws Exception {
         String cancel = reason == null ? "" : ",\"cancel_reason\":\"" + reason + "\"";
         mvc.perform(post("/api/v1/webhooks/revenuecat").header("Authorization", "test-webhook-header")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"event\":{\"type\":\"" + type + "\",\"environment\":\"SANDBOX\",\"app_user_id\":\"" + id + "\"" + cancel + "}}"))
+                .content("{\"event\":{\"type\":\"" + type + "\",\"environment\":\"SANDBOX\",\"app_user_id\":\"" + id
+                        + "\",\"expiration_at_ms\":" + expires + cancel + "}}"))
                 .andExpect(status().isOk());
         return users.findById(id).orElseThrow().isPro();
     }
 
     @Test
     void turningOffRenewalKeepsTheMonthThatWasPaid() throws Exception {
-        assertThat(proAfter("INITIAL_PURCHASE", null)).isTrue();
-        assertThat(proAfter("CANCELLATION", "UNSUBSCRIBE")).isTrue();
-        assertThat(proAfter("EXPIRATION", null)).isFalse();
+        assertThat(proAfter("INITIAL_PURCHASE", null, NEXT_MONTH)).isTrue();
+        assertThat(proAfter("CANCELLATION", "UNSUBSCRIBE", NEXT_MONTH)).isTrue();
+        assertThat(proAfter("EXPIRATION", null, NEXT_MONTH)).isFalse();
+    }
+
+    @Test
+    void aCancellationAfterTheEndDoesNotBringProBack() throws Exception {
+        assertThat(proAfter("INITIAL_PURCHASE", null, NEXT_MONTH)).isTrue();
+        assertThat(proAfter("EXPIRATION", "BILLING_ERROR", NEXT_MONTH)).isFalse();
+        assertThat(proAfter("CANCELLATION", "UNSUBSCRIBE", NEXT_MONTH)).isFalse();
     }
 
     @Test
     void aRefundEndsItAtOnce() throws Exception {
-        assertThat(proAfter("NON_RENEWING_PURCHASE", null)).isTrue();
-        assertThat(proAfter("CANCELLATION", "CUSTOMER_SUPPORT")).isFalse();
+        assertThat(proAfter("INITIAL_PURCHASE", null, NEXT_MONTH)).isTrue();
+        assertThat(proAfter("CANCELLATION", "CUSTOMER_SUPPORT", NEXT_MONTH)).isFalse();
+    }
+
+    @Test
+    void aCancelledLifetimePurchaseEndsWhateverTheReason() throws Exception {
+        assertThat(proAfter("NON_RENEWING_PURCHASE", null, null)).isTrue();
+        assertThat(proAfter("CANCELLATION", "DEVELOPER_INITIATED", null)).isFalse();
     }
 }
