@@ -24,6 +24,9 @@ import java.util.UUID;
 @Component
 public class OrderEvents {
 
+    /** What both stores take from a small developer; used only when RevenueCat does not say. */
+    private static final double USUAL_COMMISSION = 0.15;
+
     private final StatsProperties properties;
     private final ObjectMapper mapper;
     private final RestClient client;
@@ -81,6 +84,9 @@ public class OrderEvents {
         details.put("product", product(event.productId()));
         details.put("country", event.countryCode() == null ? "" : event.countryCode());
         details.put("usd", usd);
+        // Both are shares of the price the customer paid, so what is left is usd - tax - fee.
+        details.put("tax", usd * share(event.taxPercentage(), 0));
+        details.put("fee", usd * share(event.commissionPercentage(), USUAL_COMMISSION));
         // Without this PostHog would file the buyer under the server's own country.
         details.put("$geoip_disable", true);
 
@@ -97,6 +103,10 @@ public class OrderEvents {
         }
         body.put("properties", details);
         return body;
+    }
+
+    private static double share(Double given, double otherwise) {
+        return given == null || given < 0 || given > 1 ? otherwise : given;
     }
 
     private static String store(String store) {
